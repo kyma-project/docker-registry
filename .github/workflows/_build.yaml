@@ -33,7 +33,7 @@ jobs:
 
   build-operator:
     needs: compute-tags
-    uses: kyma-project/test-infra/.github/workflows/image-builder.yml@94b1142003ce35e2cefc0ba4abaac6c1ded03f9b # main
+    uses: kyma-project/test-infra/.github/workflows/image-builder.yml@main # must track main; image-builder requires @main and breaks (GCP OIDC/secret 403) when pinned to a SHA
     with:
       name: dockerregistry-operator
       dockerfile: components/operator/Dockerfile
@@ -41,7 +41,7 @@ jobs:
 
   build-registry-init:
     needs: compute-tags
-    uses: kyma-project/test-infra/.github/workflows/image-builder.yml@94b1142003ce35e2cefc0ba4abaac6c1ded03f9b # main
+    uses: kyma-project/test-infra/.github/workflows/image-builder.yml@main # must track main; image-builder requires @main and breaks (GCP OIDC/secret 403) when pinned to a SHA
     with:
       name: registry-init
       dockerfile: components/registry-init/Dockerfile
