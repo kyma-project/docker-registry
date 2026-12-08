@@ -7,6 +7,11 @@ on:
         description: 'The image to test'
         required: true
         type: string
+      author_association:
+        description: "PR author association, forwarded by the caller (github.event.pull_request.author_association is not available inside a reusable workflow)"
+        required: false
+        type: string
+        default: ''
       trigger_btp:
         description: 'Trigger BTP integration test'
         required: false
@@ -16,7 +21,7 @@ on:
 
 jobs:
   operator-integration-test:
-    if: ${{ !startsWith(github.event_name, 'pull_request') || (github.event.pull_request.draft == false && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)) }}
+    if: ${{ !startsWith(github.event_name, 'pull_request') || (github.event.pull_request.draft == false && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), inputs.author_association)) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

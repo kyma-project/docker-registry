@@ -30,4 +30,5 @@ jobs:
     uses: ./.github/workflows/_integration-tests.yaml
     with:
       image: europe-docker.pkg.dev/kyma-project/dev/dockerregistry-operator:PR-${{ github.event.number }}
+      author_association: ${{ github.event.pull_request.author_association }}
 
