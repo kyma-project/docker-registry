@@ -63,6 +63,11 @@ func (sr *dockerRegistryReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		return errors.Wrap(err, "while setting up the storage secret watch")
 	}
 
+	deployments, err := deploymentSource(mgr, sr.mapDeploymentToDockerRegistryCRs)
+	if err != nil {
+		return errors.Wrap(err, "while setting up the deployment watch")
+	}
+
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&v1alpha1.DockerRegistry{}, builder.WithPredicates(predicate.NoStatusChangePredicate{})).
 		Watches(&v1alpha1.DockerRegistry{}, &handler.Funcs{
@@ -72,6 +77,7 @@ func (sr *dockerRegistryReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		}).
 		Watches(&corev1.Service{}, tracing.ServiceCollectorWatcher()).
 		WatchesRawSource(storageSecrets).
+		WatchesRawSource(deployments).
 		Complete(sr)
 }
 

@@ -67,7 +67,7 @@ func Test_sFnVerifyResources(t *testing.T) {
 		next, result, err := sFnVerifyResources(context.Background(), r, s)
 		require.Nil(t, err)
 		require.Nil(t, result)
-		requireEqualFunc(t, sFnUpdateFinalStatus, next)
+		requireEqualFunc(t, sFnCheckDeploymentHealth, next)
 	})
 
 	t.Run("warning", func(t *testing.T) {
@@ -90,7 +90,7 @@ func Test_sFnVerifyResources(t *testing.T) {
 		next, result, err := sFnVerifyResources(context.Background(), r, s)
 		require.Nil(t, err)
 		require.Nil(t, result)
-		requireEqualFunc(t, sFnUpdateFinalStatus, next)
+		requireEqualFunc(t, sFnCheckDeploymentHealth, next)
 	})
 
 	t.Run("verify error", func(t *testing.T) {
@@ -148,12 +148,11 @@ func Test_sFnVerifyResources(t *testing.T) {
 		}
 		r := &reconciler{}
 
-		// return requeue on verification failed
+		// DeploymentVerificationProcessing now routes to sFnCheckDeploymentHealth instead of requeueing.
 		next, result, err := sFnVerifyResources(context.Background(), r, s)
 
-		_, expectedResult, _ := requeueAfter(requeueDuration)
 		require.NoError(t, err)
-		require.Equal(t, expectedResult, result)
-		require.Nil(t, next)
+		require.Nil(t, result)
+		requireEqualFunc(t, sFnCheckDeploymentHealth, next)
 	})
 }

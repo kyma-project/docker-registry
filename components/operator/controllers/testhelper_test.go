@@ -15,6 +15,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
@@ -97,6 +98,78 @@ func (h *testHelper) updateDeploymentStatus(deploymentName string) {
 	Expect(k8sClient.Status().Update(h.ctx, &deployment)).To(Succeed())
 
 	By(fmt.Sprintf("Deployment status updated: %s", deploymentName))
+}
+
+// setDeploymentAvailable sets the Available condition on the managed Deployment to either
+// True (available) or False (unavailable). envtest has no kube-controller-manager, so conditions
+// do not update on their own and must be set explicitly by the test.
+// When available=true the helper also sets the Progressing condition and clears UnavailableReplicas
+// so that sFnVerifyResources (chart.Verify / IsDeploymentReady) also passes.
+// When available=false the helper clears the conditions so that sFnVerifyResources sees the
+// deployment as not ready and sFnCheckDeploymentHealth can observe the failure.
+func (h *testHelper) setDeploymentAvailable(deploymentName string, available bool) {
+	By(fmt.Sprintf("Setting deployment Available=%v: %s", available, deploymentName))
+	var deployment appsv1.Deployment
+	Eventually(h.getKubernetesObjectFunc(deploymentName, &deployment)).
+		WithPolling(time.Second * 2).
+		WithTimeout(time.Second * 30).
+		Should(BeTrue())
+
+	if available {
+		deployment.Status.Conditions = []appsv1.DeploymentCondition{
+			{
+				Type:    appsv1.DeploymentAvailable,
+				Status:  corev1.ConditionTrue,
+				Reason:  resource.MinimumReplicasAvailableReason,
+				Message: "test-message",
+			},
+			{
+				Type:    appsv1.DeploymentProgressing,
+				Status:  corev1.ConditionTrue,
+				Reason:  resource.NewRSAvailableReason,
+				Message: "test-message",
+			},
+		}
+		deployment.Status.ObservedGeneration = deployment.Generation
+		deployment.Status.UnavailableReplicas = 0
+	} else {
+		deployment.Status.Conditions = []appsv1.DeploymentCondition{
+			{
+				Type:    appsv1.DeploymentAvailable,
+				Status:  corev1.ConditionFalse,
+				Reason:  "MinimumReplicasUnavailable",
+				Message: "deployment unavailable",
+			},
+		}
+		deployment.Status.UnavailableReplicas = 1
+	}
+
+	Expect(k8sClient.Status().Update(h.ctx, &deployment)).To(Succeed())
+	By(fmt.Sprintf("Deployment Available set to %v: %s", available, deploymentName))
+}
+
+// triggerReconcile increments the DockerRegistry CR's generation by toggling a no-op spec field.
+// This is required because NoStatusChangePredicate filters annotation-only updates (they look like
+// status changes to the predicate: same generation, different ResourceVersion). A spec change
+// increments the generation and reliably enqueues a fresh reconcile.
+func (h *testHelper) triggerReconcile(crName string) {
+	By(fmt.Sprintf("Triggering reconcile for CR: %s", crName))
+	var dockerRegistry v1alpha1.DockerRegistry
+	Eventually(h.getKubernetesObjectFunc(crName, &dockerRegistry)).
+		WithPolling(time.Second * 2).
+		WithTimeout(time.Second * 10).
+		Should(BeTrue())
+
+	// Toggle Logging.AccessLogEnabled to produce a spec change that increments the generation.
+	if dockerRegistry.Spec.Logging == nil {
+		dockerRegistry.Spec.Logging = &v1alpha1.Logging{AccessLogEnabled: ptr.To(false)}
+	} else if dockerRegistry.Spec.Logging.AccessLogEnabled == nil || !*dockerRegistry.Spec.Logging.AccessLogEnabled {
+		dockerRegistry.Spec.Logging.AccessLogEnabled = ptr.To(true)
+	} else {
+		dockerRegistry.Spec.Logging.AccessLogEnabled = ptr.To(false)
+	}
+	Expect(k8sClient.Update(h.ctx, &dockerRegistry)).To(Succeed())
+	By(fmt.Sprintf("Reconcile triggered for CR: %s", crName))
 }
 
 func (h *testHelper) createDockerRegistry(crName string, spec v1alpha1.DockerRegistrySpec) {

@@ -11,6 +11,7 @@ import (
 	. "github.com/onsi/gomega"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
 )
 
@@ -44,6 +45,69 @@ var _ = Describe("DockerRegistry controller", func() {
 			}
 
 			shouldDeleteDockerRegistry(h, crName, deploymentName)
+		})
+	})
+
+	// Context: CR reflects Deployment health both ways.
+	// envtest has no kube-controller-manager, so Deployment conditions do not update on their own;
+	// the test sets them explicitly via Status().Update().
+	Context("When the managed Deployment becomes unavailable", func() {
+		const (
+			namespaceName  = "docker-registry-health"
+			crName         = "cr-health-test"
+			deploymentName = "dockerregistry"
+		)
+
+		It("should track Deployment Available condition both ways", func() {
+			h := testHelper{
+				ctx:           context.Background(),
+				namespaceName: namespaceName,
+			}
+			h.createNamespace()
+
+			// Install the CR and reach initial Ready state.
+			// getDockerRegistryStatusFunc sets the full Deployment status (Available+Progressing=True)
+			// on each poll so that sFnVerifyResources and sFnCheckDeploymentHealth both pass.
+			h.createDockerRegistry(crName, v1alpha1.DockerRegistrySpec{})
+			Eventually(h.getDockerRegistryStatusFunc(crName, deploymentName)).
+				WithPolling(time.Second * 2).
+				WithTimeout(time.Second * 20).
+				Should(ConditionTrueMatcher())
+
+			// === Phase 1: Deployment becomes unavailable ===
+			// Set the Available condition to False to simulate a pod disruption.
+			// The deployment watcher (scoped to app.kubernetes.io/managed-by=dockerregistry-operator,
+			// which sFnApplyResources sets via flagsBuilder.WithManagedByLabel) fires and enqueues the CR.
+			// sFnCheckDeploymentHealth reads the Deployment directly and maps Available=False to Error state.
+			h.setDeploymentAvailable(deploymentName, false)
+			h.triggerReconcile(crName)
+
+			Eventually(func() (v1alpha1.DockerRegistryStatus, error) {
+				return h.getDockerRegistryStatus(crName)
+			}).WithPolling(time.Second * 2).WithTimeout(time.Second * 20).
+				Should(SatisfyAll(
+					HaveField("State", v1alpha1.StateError),
+					HaveField("Conditions", ContainElement(SatisfyAll(
+						HaveField("Type", string(v1alpha1.ConditionTypeDeploymentFailure)),
+						HaveField("Status", metav1.ConditionTrue),
+					))),
+				))
+
+			// === Phase 2: Deployment recovers ===
+			// Set Available=True again (with full healthy conditions so sFnVerifyResources also passes).
+			// sFnCheckDeploymentHealth removes the DeploymentFailure condition and the FSM returns Ready.
+			h.setDeploymentAvailable(deploymentName, true)
+			h.triggerReconcile(crName)
+
+			Eventually(func() (v1alpha1.DockerRegistryStatus, error) {
+				return h.getDockerRegistryStatus(crName)
+			}).WithPolling(time.Second * 2).WithTimeout(time.Second * 20).
+				Should(SatisfyAll(
+					HaveField("State", v1alpha1.StateReady),
+					HaveField("Conditions", Not(ContainElement(
+						HaveField("Type", string(v1alpha1.ConditionTypeDeploymentFailure)),
+					))),
+				))
 		})
 	})
 })
