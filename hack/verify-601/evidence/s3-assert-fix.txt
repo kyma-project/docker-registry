@@ -1,0 +1,90 @@
+=== S3 Assert Fix ===
+--- kubectl get pods -n docker-registry ---
+NAME                                       READY   STATUS      RESTARTS   AGE     IP           NODE                 NOMINATED NODE   READINESS GATES
+dockerregistry-d44758996-cfxg5             0/1     Running     0          11m     10.42.0.21   k3d-dr601-server-0   <none>           <none>
+dockerregistry-operator-74c944f84c-gwndq   1/1     Running     0          19m     10.42.0.13   k3d-dr601-server-0   <none>           <none>
+localstack                                 1/1     Running     0          119s    10.42.0.30   k3d-dr601-server-0   <none>           <none>
+push-test-s1-788q4                         0/1     Completed   0          2m29s   10.42.0.29   k3d-dr601-server-0   <none>           <none>
+
+--- CR status ---
+apiVersion: operator.kyma-project.io/v1alpha1
+kind: DockerRegistry
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"operator.kyma-project.io/v1alpha1","kind":"DockerRegistry","metadata":{"annotations":{},"name":"default","namespace":"docker-registry"},"spec":{"storage":{"s3":{"bucket":"registry","region":"us-east-1","regionEndpoint":"http://localstack:4566","secretName":"s3-creds","secure":false}}}}
+  creationTimestamp: "2026-12-08T22:05:11Z"
+  finalizers:
+  - dockerregistry-operator.kyma-project.io/deletion-hook
+  generation: 2
+  name: default
+  namespace: docker-registry
+  resourceVersion: "1836"
+  uid: 12d47d30-ea80-4a34-8d7f-1e2f2b28e777
+spec:
+  storage:
+    s3:
+      bucket: registry
+      region: us-east-1
+      regionEndpoint: http://localstack:4566
+      secretName: s3-creds
+status:
+  conditions:
+  - lastTransitionTime: "2026-12-08T22:05:11Z"
+    message: Configuration ready
+    reason: Configured
+    status: "True"
+    type: Configured
+  - lastTransitionTime: "2026-12-08T22:05:22Z"
+    message: DockerRegistry installed
+    reason: Installed
+    status: "True"
+    type: Installed
+  - lastTransitionTime: "2026-12-08T22:23:10Z"
+    message: Deployment does not have minimum availability.
+    reason: DeploymentReplicaFailure
+    status: "True"
+    type: DeploymentFailure
+  deleteEnabled: "False"
+  externalAccess:
+    enabled: "False"
+  internalAccess:
+    enabled: "True"
+    pullAddress: localhost:32137
+    pushAddress: dockerregistry.docker-registry.svc.cluster.local:5000
+    secretName: dockerregistry-config
+  served: "True"
+  state: Error
+  storage: s3
+
+--- Pod describe (last events) ---
+    Optional:  false
+  registry-credentials:
+    Type:        Secret (a volume populated by a Secret)
+    SecretName:  dockerregistry-config
+    Optional:    false
+  htpasswd-data:
+    Type:       EmptyDir (a temporary directory that shares a pod's lifetime)
+    Medium:     
+    SizeLimit:  <unset>
+  kube-api-access-hljbf:
+    Type:                    Projected (a volume that contains injected data from multiple sources)
+    TokenExpirationSeconds:  3607
+    ConfigMapName:           kube-root-ca.crt
+    ConfigMapOptional:       <nil>
+    DownwardAPI:             true
+QoS Class:                   Burstable
+Node-Selectors:              <none>
+Tolerations:                 node.kubernetes.io/not-ready:NoExecute op=Exists for 300s
+                             node.kubernetes.io/unreachable:NoExecute op=Exists for 300s
+Events:
+  Type     Reason     Age                From               Message
+  ----     ------     ----               ----               -------
+  Normal   Scheduled  11m                default-scheduler  Successfully assigned docker-registry/dockerregistry-d44758996-cfxg5 to k3d-dr601-server-0
+  Normal   Pulled     11m                kubelet            Container image "europe-docker.pkg.dev/kyma-project/prod/registry-init:v20240506-57d31b1d" already present on machine
+  Normal   Created    11m                kubelet            Created container generate-htpasswd
+  Normal   Started    11m                kubelet            Started container generate-htpasswd
+  Normal   Pulled     11m                kubelet            Container image "europe-docker.pkg.dev/kyma-project/prod/external/library/registry:3.1.1" already present on machine
+  Normal   Created    11m                kubelet            Created container docker-registry
+  Normal   Started    11m                kubelet            Started container docker-registry
+  Warning  Unhealthy  6s (x10 over 86s)  kubelet            Readiness probe failed: HTTP probe failed with statuscode: 503

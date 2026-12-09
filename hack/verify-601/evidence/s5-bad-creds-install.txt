@@ -1,0 +1,59 @@
+=== S5 Bad-Creds-At-Install ===
+--- kubectl get pods -n docker-registry ---
+NAME                                       READY   STATUS      RESTARTS   AGE     IP           NODE                 NOMINATED NODE   READINESS GATES
+dockerregistry-5fd6d9ff9d-2w6jj            0/1     Running     0          101s    10.42.0.34   k3d-dr601-server-0   <none>           <none>
+dockerregistry-operator-74c944f84c-gwndq   1/1     Running     0          22m     10.42.0.13   k3d-dr601-server-0   <none>           <none>
+localstack                                 1/1     Running     0          3m12s   10.42.0.31   k3d-dr601-server-0   <none>           <none>
+push-test-s4-x9zl7                         0/1     Completed   0          2m22s   10.42.0.33   k3d-dr601-server-0   <none>           <none>
+recreate-bucket-sr955                      0/1     Completed   0          2m52s   10.42.0.32   k3d-dr601-server-0   <none>           <none>
+
+--- CR status ---
+apiVersion: operator.kyma-project.io/v1alpha1
+kind: DockerRegistry
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"operator.kyma-project.io/v1alpha1","kind":"DockerRegistry","metadata":{"annotations":{},"name":"default","namespace":"docker-registry"},"spec":{"storage":{"s3":{"bucket":"registry","region":"us-east-1","regionEndpoint":"http://localstack:4566","secretName":"s3-bad-creds","secure":false}}}}
+  creationTimestamp: "2026-12-08T22:25:57Z"
+  finalizers:
+  - dockerregistry-operator.kyma-project.io/deletion-hook
+  generation: 2
+  name: default
+  namespace: docker-registry
+  resourceVersion: "2127"
+  uid: bc078f26-cd2c-4b73-bb36-2bb73217932c
+spec:
+  storage:
+    s3:
+      bucket: registry
+      region: us-east-1
+      regionEndpoint: http://localstack:4566
+      secretName: s3-bad-creds
+status:
+  conditions:
+  - lastTransitionTime: "2026-12-08T22:25:57Z"
+    message: Configuration ready
+    reason: Configured
+    status: "True"
+    type: Configured
+  - lastTransitionTime: "2026-12-08T22:26:04Z"
+    message: DockerRegistry installed
+    reason: Installed
+    status: "True"
+    type: Installed
+  - lastTransitionTime: "2026-12-08T22:26:58Z"
+    message: Deployment does not have minimum availability.
+    reason: DeploymentReplicaFailure
+    status: "True"
+    type: DeploymentFailure
+  deleteEnabled: "False"
+  externalAccess:
+    enabled: "False"
+  internalAccess:
+    enabled: "True"
+    pullAddress: localhost:32137
+    pushAddress: dockerregistry.docker-registry.svc.cluster.local:5000
+    secretName: dockerregistry-config
+  served: "True"
+  state: Error
+  storage: s3

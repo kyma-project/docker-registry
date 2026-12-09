@@ -1,0 +1,54 @@
+=== S4 Recovery ===
+--- kubectl get pods -n docker-registry ---
+NAME                                       READY   STATUS      RESTARTS   AGE     IP           NODE                 NOMINATED NODE   READINESS GATES
+dockerregistry-d44758996-cfxg5             1/1     Running     0          12m     10.42.0.21   k3d-dr601-server-0   <none>           <none>
+dockerregistry-operator-74c944f84c-gwndq   1/1     Running     0          20m     10.42.0.13   k3d-dr601-server-0   <none>           <none>
+localstack                                 1/1     Running     0          45s     10.42.0.31   k3d-dr601-server-0   <none>           <none>
+push-test-s1-788q4                         0/1     Completed   0          3m25s   10.42.0.29   k3d-dr601-server-0   <none>           <none>
+recreate-bucket-sr955                      0/1     Completed   0          25s     10.42.0.32   k3d-dr601-server-0   <none>           <none>
+
+--- CR status ---
+apiVersion: operator.kyma-project.io/v1alpha1
+kind: DockerRegistry
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"operator.kyma-project.io/v1alpha1","kind":"DockerRegistry","metadata":{"annotations":{},"name":"default","namespace":"docker-registry"},"spec":{"storage":{"s3":{"bucket":"registry","region":"us-east-1","regionEndpoint":"http://localstack:4566","secretName":"s3-creds","secure":false}}}}
+  creationTimestamp: "2026-12-08T22:05:11Z"
+  finalizers:
+  - dockerregistry-operator.kyma-project.io/deletion-hook
+  generation: 2
+  name: default
+  namespace: docker-registry
+  resourceVersion: "1937"
+  uid: 12d47d30-ea80-4a34-8d7f-1e2f2b28e777
+spec:
+  storage:
+    s3:
+      bucket: registry
+      region: us-east-1
+      regionEndpoint: http://localstack:4566
+      secretName: s3-creds
+status:
+  conditions:
+  - lastTransitionTime: "2026-12-08T22:05:11Z"
+    message: Configuration ready
+    reason: Configured
+    status: "True"
+    type: Configured
+  - lastTransitionTime: "2026-12-08T22:05:22Z"
+    message: DockerRegistry installed
+    reason: Installed
+    status: "True"
+    type: Installed
+  deleteEnabled: "False"
+  externalAccess:
+    enabled: "False"
+  internalAccess:
+    enabled: "True"
+    pullAddress: localhost:32137
+    pushAddress: dockerregistry.docker-registry.svc.cluster.local:5000
+    secretName: dockerregistry-config
+  served: "True"
+  state: Ready
+  storage: s3
