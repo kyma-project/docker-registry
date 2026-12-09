@@ -88,11 +88,7 @@ spec:
           ports:
             - containerPort: 5000
           livenessProbe:
-            httpGet:
-{{- if .Values.tlsSecretName }}
-              scheme: HTTPS
-{{- end }}
-              path: /
+            tcpSocket:
               port: 5000
           readinessProbe:
             httpGet:
