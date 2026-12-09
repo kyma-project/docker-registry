@@ -6,10 +6,17 @@
 #
 # Scenarios:
 #   S1: Baseline — pod Ready, CR Ready, in-cluster image push succeeds
-#   S2: Runtime credential revocation — restart LocalStack with wrong keys
+#   S2: Runtime storage outage (storagedriver health failure) — restart LocalStack with wrong keys
 #   S3: Assert fix — pod Running+NotReady (no CrashLoopBackOff), CR Error+DeploymentFailure
 #   S4: Recovery — restore creds, assert pod Ready + CR Ready + condition cleared
 #   S5: Bad-creds-at-install — fresh CR with bad creds → pod NotReady, CR Error
+#
+# NOTE on S2/S3 mechanism: LocalStack community ignores the secret key and its in-memory
+# bucket is wiped on restart, so Stat("/") fails with bucket-not-found / backend-unreachable
+# (a storagedriver error), not an auth rejection. The fix gates on ANY storagedriver error,
+# which is the same code path hit by invalid/expired credentials, out-of-credits, and an
+# unreachable backend — so the no-crashloop outcome generalizes to the reported credential
+# case (#601), but the mock exercises a generic outage, not credential rejection specifically.
 
 set -euo pipefail
 
@@ -35,10 +42,10 @@ snapshot() {
   local file="${EVIDENCE_DIR}/${label}.txt"
   echo "=== ${label} ===" > "${file}"
   echo "--- kubectl get pods -n ${DR_NS} ---" >> "${file}"
-  kubectl get pods -n "${DR_NS}" -o wide 2>&1 >> "${file}" || true
+  kubectl get pods -n "${DR_NS}" -o wide >> "${file}" 2>&1 || true
   echo "" >> "${file}"
   echo "--- kubectl get dockerregistry default -n ${DR_NS} -o yaml ---" >> "${file}"
-  kubectl get dockerregistry default -n "${DR_NS}" -o yaml 2>&1 >> "${file}" || true
+  kubectl get dockerregistry default -n "${DR_NS}" -o yaml >> "${file}" 2>&1 || true
   echo "Snapshot saved to ${file}"
 }
 
@@ -235,24 +242,27 @@ snapshot "s1-after-push"
 
 echo ""
 echo "====================================================================="
-echo "=== SCENARIO 2: Runtime credential revocation (issue #601 repro) ==="
+echo "=== SCENARIO 2: Runtime storage outage (storagedriver health failure) ==="
 echo "====================================================================="
 RESTART_BEFORE=$(kubectl get pod -n "${DR_NS}" -l app=docker-registry \
   -o jsonpath='{.items[0].status.containerStatuses[0].restartCount}' 2>/dev/null || echo "0")
-echo "  Restart count BEFORE revocation: ${RESTART_BEFORE}"
+echo "  Restart count BEFORE outage: ${RESTART_BEFORE}"
 echo "${RESTART_BEFORE}" > "${EVIDENCE_DIR}/restart-count-before.txt"
 
-echo "  Restarting LocalStack with INVALID credentials ..."
+echo "  Restarting LocalStack with MISMATCHED credentials ..."
+echo "  (LocalStack community ignores the secret key; its in-memory bucket is wiped on restart."
+echo "   Stat('/') will fail with bucket-not-found/backend-unreachable — a storagedriver error."
+echo "   This is the same error code path hit by invalid/expired creds in production S3/MinIO.)"
 echo "  (in-cluster Secret s3-creds is NOT changed — still holds valid creds)"
 restart_localstack "INVALID_ACCESS_KEY" "INVALID_SECRET_KEY"
-echo "  LocalStack restarted with invalid creds. Waiting 90s for health check to detect failure ..."
+echo "  LocalStack restarted (bucket wiped, keys mismatched). Waiting 90s for health check to detect failure ..."
 sleep 90
 
-snapshot "s2-after-revocation"
+snapshot "s2-after-storage-outage"
 
 echo ""
 echo "====================================================================="
-echo "=== SCENARIO 3: Assert the fix (no CrashLoopBackOff, CR=Error)   ==="
+echo "=== SCENARIO 3: Assert fix — no CrashLoopBackOff, pod Running+NotReady ==="
 echo "====================================================================="
 
 RESTART_AFTER=$(kubectl get pod -n "${DR_NS}" -l app=docker-registry \

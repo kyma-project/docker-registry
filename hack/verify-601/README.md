@@ -6,7 +6,7 @@ Verifies two behaviors implemented in issue #601:
 
 **Part 1 (operator):** When the managed `dockerregistry` Deployment becomes unavailable, the DockerRegistry CR transitions to `state: Error` with condition `DeploymentFailure=True`. On recovery it returns to `state: Ready` with the condition removed.
 
-**Part 2 (chart):** When external S3 credentials are invalid/revoked at runtime, the registry pod does NOT enter `CrashLoopBackOff`. It stays `Running` but `NotReady` (liveness is `tcpSocket`, readiness is `httpGet /` which returns 503 via the storage health gate).
+**Part 2 (chart):** When a runtime storage outage occurs (storagedriver health failure — the same code path hit by invalid/expired credentials, out-of-credits, or an unreachable backend), the registry pod does NOT enter `CrashLoopBackOff`. It stays `Running` but `NotReady` (liveness is `tcpSocket`, readiness is `httpGet /` which returns 503 via the storage health gate). The motivating real-world trigger is credential revocation (#601); the mock exercises a generic storage outage (LocalStack community ignores the secret key and wipes its in-memory bucket on restart).
 
 ## Setup
 
@@ -65,11 +65,13 @@ Installed condition: status=True
 
 ---
 
-### S2: Runtime credential revocation (issue #601 repro)
+### S2: Runtime storage outage (storagedriver health failure)
 
-**Method:** Restarted LocalStack pod with `MINIO_ROOT_USER=INVALID_ACCESS_KEY / MINIO_ROOT_PASSWORD=INVALID_SECRET_KEY`. The in-cluster Kubernetes Secret (`s3-creds`) was NOT changed — it still holds the original valid credentials. This simulates a real-world credential rotation or revocation.
+**Method:** Restarted LocalStack pod with `AWS_ACCESS_KEY_ID=INVALID_ACCESS_KEY / AWS_SECRET_ACCESS_KEY=INVALID_SECRET_KEY`. The in-cluster Kubernetes Secret (`s3-creds`) was NOT changed — it still holds the original valid credentials.
 
-**Restart count before revocation:** 0
+**What the mock actually exercises:** LocalStack community ignores the secret key and its in-memory bucket is wiped on restart, so `Stat("/")` fails with bucket-not-found / backend-unreachable — a storagedriver error. This is the same storagedriver error code path that invalid/expired credentials, out-of-credits, and an unreachable backend all hit in production S3/MinIO. The no-crashloop result therefore generalizes to the credential-revocation case reported in #601, but the mock exercises a generic storage outage, not credential rejection specifically.
+
+**Restart count before outage:** 0
 
 **Wait:** 90 seconds for the registry's storage health check to detect the failure.
 
@@ -181,7 +183,7 @@ Restart count: 0
 | Scenario | Result |
 |----------|--------|
 | S1: Baseline (pod Ready, CR Ready, push works) | PASS |
-| S2: Runtime credential revocation | PASS (setup) |
+| S2: Runtime storage outage (storagedriver health failure) | PASS (setup) |
 | S3: No CrashLoopBackOff + CR=Error+DeploymentFailure | PASS |
 | S4: Recovery (pod Ready, CR Ready, condition cleared) | PASS |
 | S5: Bad-creds-at-install (pod Running+NotReady, CR Error) | PASS |
@@ -203,6 +205,10 @@ The fix gates on any storagedriver health-check error: the registry's `health.st
 3. **Bucket loss on LocalStack restart:** LocalStack stores data in memory by default; restarting it clears all buckets. The test recreates the `registry` bucket after each LocalStack restart. In production MinIO/S3 this would not be an issue.
 
 4. **Deployment patch persistence:** The `REGISTRY_STORAGE_S3_FORCEPATHSTYLE=true` env var was added via `kubectl patch` with the default field manager. The operator uses its own field manager via server-side apply, so the extra env var is preserved across operator reconciliations. This is a quirk of field ownership and may break if the operator ever switches to a full replacement apply strategy.
+
+5. **No negative control:** The harness runs only against the fixed chart (tcpSocket liveness). It does not run the old httpGet-liveness chart to show it WOULD crashloop. The restart-count==0 assertion is strict (`-eq`) and meaningful, but is near-tautological once liveness is tcpSocket — tcpSocket can never kill the container for a storage error. A future run should capture a before/after comparison against the old probe configuration as a true negative control.
+
+6. **S3 single-instant sampling (race window):** Scenario S3 samples pod-ready and CR-state at a point in time after a fixed 90s sleep, which can race the ~30s readiness-flip window if timing varies. S5 already polls to condition. S3 should be converted to poll-to-condition — asserting the target state is stable across two samples ~5s apart — on the next revision to eliminate the sampling race.
 
 ## Teardown
 
