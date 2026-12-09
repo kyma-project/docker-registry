@@ -20,6 +20,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 )
 
 // DockerRegistrySpec defines the desired state of DockerRegistry
@@ -292,5 +293,9 @@ type DockerRegistryList struct {
 }
 
 func init() {
-	SchemeBuilder.Register(&DockerRegistry{}, &DockerRegistryList{})
+	SchemeBuilder.Register(func(s *runtime.Scheme) error {
+		s.AddKnownTypes(GroupVersion, &DockerRegistry{}, &DockerRegistryList{})
+		metav1.AddToGroupVersion(s, GroupVersion)
+		return nil
+	})
 }
