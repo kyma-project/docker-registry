@@ -152,6 +152,13 @@ func (h *testHelper) setDeploymentAvailable(deploymentName string, available boo
 // This is required because NoStatusChangePredicate filters annotation-only updates (they look like
 // status changes to the predicate: same generation, different ResourceVersion). A spec change
 // increments the generation and reliably enqueues a fresh reconcile.
+//
+// Replicas is used rather than Logging.AccessLogEnabled: both produce a spec change that bumps the
+// CR generation, but Replicas toggling between nil and an explicit 1 (the chart default) leaves the
+// Deployment spec unchanged. AccessLogEnabled changes the rollme pod annotation, which modifies the
+// Deployment spec and increments its Generation, breaking IsDeploymentReady's
+// Generation==ObservedGeneration check in envtest (where kube-controller-manager does not run to
+// update ObservedGeneration automatically).
 func (h *testHelper) triggerReconcile(crName string) {
 	By(fmt.Sprintf("Triggering reconcile for CR: %s", crName))
 	var dockerRegistry v1alpha1.DockerRegistry
@@ -160,13 +167,13 @@ func (h *testHelper) triggerReconcile(crName string) {
 		WithTimeout(time.Second * 10).
 		Should(BeTrue())
 
-	// Toggle Logging.AccessLogEnabled to produce a spec change that increments the generation.
-	if dockerRegistry.Spec.Logging == nil {
-		dockerRegistry.Spec.Logging = &v1alpha1.Logging{AccessLogEnabled: ptr.To(false)}
-	} else if dockerRegistry.Spec.Logging.AccessLogEnabled == nil || !*dockerRegistry.Spec.Logging.AccessLogEnabled {
-		dockerRegistry.Spec.Logging.AccessLogEnabled = ptr.To(true)
+	// Toggle Replicas between nil (chart default: 1) and explicit 1 to produce a spec change
+	// without altering any chart-rendered resource. The Deployment spec stays identical on both
+	// sides of the toggle so its Generation is not incremented.
+	if dockerRegistry.Spec.Replicas == nil {
+		dockerRegistry.Spec.Replicas = ptr.To(int32(1))
 	} else {
-		dockerRegistry.Spec.Logging.AccessLogEnabled = ptr.To(false)
+		dockerRegistry.Spec.Replicas = nil
 	}
 	Expect(k8sClient.Update(h.ctx, &dockerRegistry)).To(Succeed())
 	By(fmt.Sprintf("Reconcile triggered for CR: %s", crName))
@@ -197,6 +204,21 @@ func (h *testHelper) createNamespace() {
 	}
 	Expect(k8sClient.Create(h.ctx, &namespace)).To(Succeed())
 	By(fmt.Sprintf("Namespace created: %s", h.namespaceName))
+}
+
+// ensureNamespace creates the namespace if it does not already exist.
+// Use this when the namespace may have been created by an earlier test spec
+// (e.g. when two specs share the same namespace for watch-scoping reasons).
+func (h *testHelper) ensureNamespace() {
+	By(fmt.Sprintf("Ensuring namespace exists: %s", h.namespaceName))
+	namespace := corev1.Namespace{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: h.namespaceName,
+		},
+	}
+	err := k8sClient.Create(h.ctx, &namespace)
+	Expect(client.IgnoreAlreadyExists(err)).To(Succeed())
+	By(fmt.Sprintf("Namespace ready: %s", h.namespaceName))
 }
 
 func (h *testHelper) getKubernetesObjectFunc(objectName string, obj client.Object) func() (bool, error) {

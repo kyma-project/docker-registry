@@ -58,6 +58,26 @@ var _ = Describe("DockerRegistry controller", func() {
 			deploymentName = "dockerregistry"
 		)
 
+		AfterEach(func() {
+			// Delete the CR so subsequent Context blocks in this suite are not blocked
+			// by the "only one served instance" check in sFnServedFilter. The chart
+			// uninstall removes the Deployment, ConfigMap, and other owned resources,
+			// but envtest does not run kube-controller-manager so the PVC protection
+			// finalizer must be released manually before the chart can finish.
+			h := testHelper{ctx: context.Background(), namespaceName: namespaceName}
+			var dockerRegistry v1alpha1.DockerRegistry
+			if ok, _ := h.getKubernetesObject(crName, &dockerRegistry); !ok {
+				return
+			}
+			h.addFinalizerToSecret(registry.InternalAccessSecretName, registry.ConfigSecretFinalizer)
+			Expect(k8sClient.Delete(h.ctx, &dockerRegistry)).To(Succeed())
+			h.releasePVCProtectionFinalizer(registryPVCName)
+			Eventually(h.kubernetesObjectIsGoneFunc(crName, &v1alpha1.DockerRegistry{})).
+				WithPolling(time.Second).
+				WithTimeout(time.Second * 60).
+				Should(BeTrue())
+		})
+
 		It("should track Deployment Available condition both ways", func() {
 			h := testHelper{
 				ctx:           context.Background(),
@@ -102,6 +122,66 @@ var _ = Describe("DockerRegistry controller", func() {
 			Eventually(func() (v1alpha1.DockerRegistryStatus, error) {
 				return h.getDockerRegistryStatus(crName)
 			}).WithPolling(time.Second * 2).WithTimeout(time.Second * 20).
+				Should(SatisfyAll(
+					HaveField("State", v1alpha1.StateReady),
+					HaveField("Conditions", Not(ContainElement(
+						HaveField("Type", string(v1alpha1.ConditionTypeDeploymentFailure)),
+					))),
+				))
+		})
+	})
+
+	// Context: the Deployment watch drives reconciliation without any CR spec change.
+	// The watch source (deploymentSource) uses a private cache scoped to namespace
+	// "docker-registry" and label app.kubernetes.io/managed-by=dockerregistry-operator.
+	// A status-only update to the Deployment must enqueue the CR through that watch
+	// (not through the primary For() watch, which uses NoStatusChangePredicate and
+	// requires a generation bump). This context proves the watch is wired correctly.
+	Context("Deployment watch drives reconciliation without a CR spec change", func() {
+		const (
+			namespaceName  = "docker-registry"
+			crName         = "cr-watch-only-test"
+			deploymentName = "dockerregistry"
+		)
+
+		It("reacts to Deployment health via the Deployment watch (no CR spec change)", func() {
+			h := testHelper{
+				ctx:           context.Background(),
+				namespaceName: namespaceName,
+			}
+
+			// The "docker-registry" namespace is shared with the first test context.
+			// ensureNamespace tolerates an already-existing namespace.
+			h.ensureNamespace()
+
+			// Install the CR and reach initial Ready state.
+			h.createDockerRegistry(crName, v1alpha1.DockerRegistrySpec{})
+			Eventually(h.getDockerRegistryStatusFunc(crName, deploymentName)).
+				WithPolling(time.Second * 2).
+				WithTimeout(time.Second * 20).
+				Should(ConditionTrueMatcher())
+
+			// Set Available=False. Do NOT call triggerReconcile — the reconcile must be driven
+			// entirely by the Deployment watch firing on the status update.
+			h.setDeploymentAvailable(deploymentName, false)
+
+			Eventually(func() (v1alpha1.DockerRegistryStatus, error) {
+				return h.getDockerRegistryStatus(crName)
+			}).WithPolling(time.Second * 2).WithTimeout(time.Second * 30).
+				Should(SatisfyAll(
+					HaveField("State", v1alpha1.StateError),
+					HaveField("Conditions", ContainElement(SatisfyAll(
+						HaveField("Type", string(v1alpha1.ConditionTypeDeploymentFailure)),
+						HaveField("Status", metav1.ConditionTrue),
+					))),
+				))
+
+			// Set Available=True (fully ready). Do NOT call triggerReconcile.
+			h.setDeploymentAvailable(deploymentName, true)
+
+			Eventually(func() (v1alpha1.DockerRegistryStatus, error) {
+				return h.getDockerRegistryStatus(crName)
+			}).WithPolling(time.Second * 2).WithTimeout(time.Second * 30).
 				Should(SatisfyAll(
 					HaveField("State", v1alpha1.StateReady),
 					HaveField("Conditions", Not(ContainElement(

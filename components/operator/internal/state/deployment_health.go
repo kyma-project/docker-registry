@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/kyma-project/docker-registry/components/operator/api/v1alpha1"
+	"github.com/kyma-project/manager-toolkit/installation/base/resource"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
@@ -77,6 +78,13 @@ func sFnCheckDeploymentHealth(ctx context.Context, r *reconciler, s *systemState
 			return stop()
 		}
 		// Never installed yet — Deployment exists but is still starting up; wait.
+		return requeueAfter(requeueDuration)
+	}
+
+	// Available==True but the rollout is not yet complete (UnavailableReplicas>0, Progressing not
+	// yet NewReplicaSetAvailable, or ObservedGeneration lags Generation). Treat as in-progress:
+	// do NOT flip to Ready, do NOT raise an Error. Requeue and check again.
+	if !resource.IsDeploymentReady(deploy) {
 		return requeueAfter(requeueDuration)
 	}
 

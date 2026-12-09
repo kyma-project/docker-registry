@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/kyma-project/docker-registry/components/operator/api/v1alpha1"
+	"github.com/kyma-project/manager-toolkit/installation/base/resource"
 	"github.com/stretchr/testify/require"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -170,8 +171,16 @@ func Test_sFnCheckDeploymentHealth(t *testing.T) {
 					{
 						Type:   appsv1.DeploymentAvailable,
 						Status: corev1.ConditionTrue,
+						Reason: resource.MinimumReplicasAvailableReason,
+					},
+					{
+						Type:   appsv1.DeploymentProgressing,
+						Status: corev1.ConditionTrue,
+						Reason: resource.NewRSAvailableReason,
 					},
 				},
+				ObservedGeneration: 0, // matches ObjectMeta.Generation (zero-value)
+				UnavailableReplicas: 0,
 			},
 		}
 
@@ -203,6 +212,59 @@ func Test_sFnCheckDeploymentHealth(t *testing.T) {
 		requireEqualFunc(t, sFnUpdateFinalStatus, next)
 
 		// DeploymentFailure condition must be absent
+		for _, cond := range s.instance.Status.Conditions {
+			require.NotEqual(t, string(v1alpha1.ConditionTypeDeploymentFailure), cond.Type)
+		}
+	})
+
+	t.Run("deployment Available=True but not fully ready (mid-rollout, UnavailableReplicas=1) - requeues, no error, no Ready", func(t *testing.T) {
+		// Simulates a rolling update: Available=True (minimum replicas up) but
+		// UnavailableReplicas>0 means the new replica set is not yet fully up.
+		// IsDeploymentReady returns false. The CR must NOT be flipped to Ready
+		// and must NOT receive a DeploymentFailure condition.
+		deploy := &appsv1.Deployment{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      deployName,
+				Namespace: instanceNamespace,
+			},
+			Status: appsv1.DeploymentStatus{
+				Conditions: []appsv1.DeploymentCondition{
+					{
+						Type:   appsv1.DeploymentAvailable,
+						Status: corev1.ConditionTrue,
+						Reason: resource.MinimumReplicasAvailableReason,
+					},
+					// Progressing is present but Reason is not yet NewReplicaSetAvailable
+					{
+						Type:   appsv1.DeploymentProgressing,
+						Status: corev1.ConditionTrue,
+						Reason: "ReplicaSetUpdated",
+					},
+				},
+				ObservedGeneration:  0,
+				UnavailableReplicas: 1,
+			},
+		}
+
+		scheme := fake.NewClientBuilder().Build().Scheme()
+		_ = appsv1.AddToScheme(scheme)
+		fakeClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(deploy).Build()
+
+		s := &systemState{
+			instance: newInstalledInstance(),
+		}
+		r := &reconciler{
+			k8s: k8s{
+				client: fakeClient,
+			},
+		}
+
+		next, result, err := sFnCheckDeploymentHealth(context.Background(), r, s)
+		require.Nil(t, err)
+		require.Nil(t, next)
+		_, expectedResult, _ := requeueAfter(requeueDuration)
+		require.Equal(t, expectedResult, result)
+		require.NotEqual(t, v1alpha1.StateError, s.instance.Status.State)
 		for _, cond := range s.instance.Status.Conditions {
 			require.NotEqual(t, string(v1alpha1.ConditionTypeDeploymentFailure), cond.Type)
 		}
