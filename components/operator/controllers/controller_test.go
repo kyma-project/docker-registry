@@ -99,7 +99,7 @@ var _ = Describe("DockerRegistry controller", func() {
 			// The deployment watcher (scoped to app.kubernetes.io/managed-by=dockerregistry-operator,
 			// which sFnApplyResources sets via flagsBuilder.WithManagedByLabel) fires and enqueues the CR.
 			// sFnCheckDeploymentHealth reads the Deployment directly and maps Available=False to Error state.
-			h.setDeploymentAvailable(deploymentName, false)
+			h.setDeploymentAvailable(false)
 			h.triggerReconcile(crName)
 
 			Eventually(func() (v1alpha1.DockerRegistryStatus, error) {
@@ -116,7 +116,7 @@ var _ = Describe("DockerRegistry controller", func() {
 			// === Phase 2: Deployment recovers ===
 			// Set Available=True again (with full healthy conditions so sFnVerifyResources also passes).
 			// sFnCheckDeploymentHealth removes the DeploymentFailure condition and the FSM returns Ready.
-			h.setDeploymentAvailable(deploymentName, true)
+			h.setDeploymentAvailable(true)
 			h.triggerReconcile(crName)
 
 			Eventually(func() (v1alpha1.DockerRegistryStatus, error) {
@@ -163,7 +163,7 @@ var _ = Describe("DockerRegistry controller", func() {
 
 			// Set Available=False. Do NOT call triggerReconcile — the reconcile must be driven
 			// entirely by the Deployment watch firing on the status update.
-			h.setDeploymentAvailable(deploymentName, false)
+			h.setDeploymentAvailable(false)
 
 			Eventually(func() (v1alpha1.DockerRegistryStatus, error) {
 				return h.getDockerRegistryStatus(crName)
@@ -177,7 +177,7 @@ var _ = Describe("DockerRegistry controller", func() {
 				))
 
 			// Set Available=True (fully ready). Do NOT call triggerReconcile.
-			h.setDeploymentAvailable(deploymentName, true)
+			h.setDeploymentAvailable(true)
 
 			Eventually(func() (v1alpha1.DockerRegistryStatus, error) {
 				return h.getDockerRegistryStatus(crName)

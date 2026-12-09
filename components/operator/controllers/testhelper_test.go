@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/kyma-project/docker-registry/components/operator/api/v1alpha1"
+	"github.com/kyma-project/docker-registry/components/operator/internal/registry"
 	"github.com/kyma-project/manager-toolkit/installation/base/resource"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -107,10 +108,10 @@ func (h *testHelper) updateDeploymentStatus(deploymentName string) {
 // so that sFnVerifyResources (chart.Verify / IsDeploymentReady) also passes.
 // When available=false the helper clears the conditions so that sFnVerifyResources sees the
 // deployment as not ready and sFnCheckDeploymentHealth can observe the failure.
-func (h *testHelper) setDeploymentAvailable(deploymentName string, available bool) {
-	By(fmt.Sprintf("Setting deployment Available=%v: %s", available, deploymentName))
+func (h *testHelper) setDeploymentAvailable(available bool) {
+	By(fmt.Sprintf("Setting deployment Available=%v: %s", available, registry.DeploymentName))
 	var deployment appsv1.Deployment
-	Eventually(h.getKubernetesObjectFunc(deploymentName, &deployment)).
+	Eventually(h.getKubernetesObjectFunc(registry.DeploymentName, &deployment)).
 		WithPolling(time.Second * 2).
 		WithTimeout(time.Second * 30).
 		Should(BeTrue())
@@ -145,7 +146,7 @@ func (h *testHelper) setDeploymentAvailable(deploymentName string, available boo
 	}
 
 	Expect(k8sClient.Status().Update(h.ctx, &deployment)).To(Succeed())
-	By(fmt.Sprintf("Deployment Available set to %v: %s", available, deploymentName))
+	By(fmt.Sprintf("Deployment Available set to %v: %s", available, registry.DeploymentName))
 }
 
 // triggerReconcile increments the DockerRegistry CR's generation by toggling a no-op spec field.

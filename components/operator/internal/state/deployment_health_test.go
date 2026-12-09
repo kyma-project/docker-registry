@@ -179,7 +179,7 @@ func Test_sFnCheckDeploymentHealth(t *testing.T) {
 						Reason: resource.NewRSAvailableReason,
 					},
 				},
-				ObservedGeneration: 0, // matches ObjectMeta.Generation (zero-value)
+				ObservedGeneration:  0, // matches ObjectMeta.Generation (zero-value)
 				UnavailableReplicas: 0,
 			},
 		}
