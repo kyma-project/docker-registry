@@ -11,7 +11,7 @@ import (
 	"github.com/pkg/errors"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
-	"k8s.io/client-go/tools/record"
+	"k8s.io/client-go/tools/events"
 	controllerruntime "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -160,7 +160,7 @@ type fieldToUpdate struct {
 	defaultValue string
 }
 
-func updateStatusFields(eventRecorder record.EventRecorder, instance *v1alpha1.DockerRegistry, fields fieldsToUpdate) {
+func updateStatusFields(eventRecorder events.EventRecorder, instance *v1alpha1.DockerRegistry, fields fieldsToUpdate) {
 	for _, field := range fields {
 		// set default value if spec field is empty
 		if field.specField == "" {
@@ -172,8 +172,10 @@ func updateStatusFields(eventRecorder record.EventRecorder, instance *v1alpha1.D
 			*field.statusField = field.specField
 			eventRecorder.Eventf(
 				instance,
+				nil,
 				"Normal",
 				string(v1alpha1.ConditionReasonConfiguration),
+				"Configure",
 				"%s set from '%s' to '%s'",
 				field.fieldName,
 				oldStatusValue,

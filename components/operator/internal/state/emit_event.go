@@ -23,10 +23,13 @@ func emitEvent(m *reconciler, s *systemState) {
 			memorizedCondition.Message == condition.Message {
 			continue
 		}
-		m.Event(
+		m.Eventf(
 			&s.instance,
+			nil,
 			eventType(condition, condition.Message),
 			condition.Reason,
+			"Reconcile",
+			"%s",
 			condition.Message,
 		)
 	}

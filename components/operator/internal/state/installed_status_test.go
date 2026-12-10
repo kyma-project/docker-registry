@@ -14,7 +14,7 @@ import (
 	"go.uber.org/zap"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/client-go/tools/record"
+	"k8s.io/client-go/tools/events"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -47,7 +47,7 @@ func Test_sFnConfigurationStatus(t *testing.T) {
 		}
 
 		c := fake.NewClientBuilder().Build()
-		eventRecorder := record.NewFakeRecorder(11)
+		eventRecorder := events.NewFakeRecorder(11)
 		r := &reconciler{log: zap.NewNop().Sugar(), k8s: k8s{client: c, EventRecorder: eventRecorder}}
 		next, result, err := sFnUpdateFinalStatus(context.TODO(), r, s)
 		require.NoError(t, err)
@@ -98,7 +98,7 @@ func Test_sFnConfigurationStatus(t *testing.T) {
 
 		s.warningBuilder.With("test warning")
 		c := fake.NewClientBuilder().Build()
-		eventRecorder := record.NewFakeRecorder(11)
+		eventRecorder := events.NewFakeRecorder(11)
 		r := &reconciler{log: zap.NewNop().Sugar(), k8s: k8s{client: c, EventRecorder: eventRecorder}}
 		next, result, err := sFnUpdateFinalStatus(context.TODO(), r, s)
 		require.NoError(t, err)
@@ -144,7 +144,7 @@ func Test_sFnConfigurationStatus(t *testing.T) {
 		}
 
 		c := fake.NewClientBuilder().Build()
-		eventRecorder := record.NewFakeRecorder(11)
+		eventRecorder := events.NewFakeRecorder(11)
 		r := &reconciler{log: zap.NewNop().Sugar(), k8s: k8s{client: c, EventRecorder: eventRecorder}}
 		next, result, err := sFnUpdateFinalStatus(context.TODO(), r, s)
 		require.NoError(t, err)
@@ -198,7 +198,7 @@ func Test_sFnConfigurationStatus(t *testing.T) {
 			log: zap.NewNop().Sugar(),
 			k8s: k8s{
 				client:        fake.NewClientBuilder().WithObjects(secret).Build(),
-				EventRecorder: record.NewFakeRecorder(11),
+				EventRecorder: events.NewFakeRecorder(11),
 			},
 		}
 
@@ -237,7 +237,7 @@ func Test_sFnConfigurationStatus(t *testing.T) {
 
 		r := &reconciler{
 			log: zap.NewNop().Sugar(),
-			k8s: k8s{client: fake.NewClientBuilder().Build(), EventRecorder: record.NewFakeRecorder(11)},
+			k8s: k8s{client: fake.NewClientBuilder().Build(), EventRecorder: events.NewFakeRecorder(11)},
 		}
 
 		next, result, err := sFnUpdateFinalStatus(context.TODO(), r, s)

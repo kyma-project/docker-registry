@@ -28,7 +28,7 @@ import (
 	"go.uber.org/zap"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/client-go/rest"
-	"k8s.io/client-go/tools/record"
+	"k8s.io/client-go/tools/events"
 	"k8s.io/client-go/util/workqueue"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
@@ -44,7 +44,7 @@ type dockerRegistryReconciler struct {
 	log              *zap.SugaredLogger
 }
 
-func NewDockerRegistryReconciler(client client.Client, config *rest.Config, recorder record.EventRecorder, log *zap.SugaredLogger, chartPath string) *dockerRegistryReconciler {
+func NewDockerRegistryReconciler(client client.Client, config *rest.Config, recorder events.EventRecorder, log *zap.SugaredLogger, chartPath string) *dockerRegistryReconciler {
 	cache := chart.NewSecretManifestCache(client)
 
 	return &dockerRegistryReconciler{

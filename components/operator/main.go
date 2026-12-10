@@ -178,7 +178,7 @@ func main() {
 
 	reconciler := controllers.NewDockerRegistryReconciler(
 		mgr.GetClient(), mgr.GetConfig(),
-		mgr.GetEventRecorderFor("dockerregistry-operator"),
+		mgr.GetEventRecorder("dockerregistry-operator"),
 		zapLog,
 		appCfg.ChartPath,
 	)
