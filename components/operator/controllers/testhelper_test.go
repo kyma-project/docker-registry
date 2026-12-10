@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/kyma-project/docker-registry/components/operator/api/v1alpha1"
+	"github.com/kyma-project/docker-registry/components/operator/internal/registry"
 	"github.com/kyma-project/manager-toolkit/installation/base/resource"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -15,6 +16,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
@@ -99,6 +101,85 @@ func (h *testHelper) updateDeploymentStatus(deploymentName string) {
 	By(fmt.Sprintf("Deployment status updated: %s", deploymentName))
 }
 
+// setDeploymentAvailable sets the Available condition on the managed Deployment to either
+// True (available) or False (unavailable). envtest has no kube-controller-manager, so conditions
+// do not update on their own and must be set explicitly by the test.
+// When available=true the helper also sets the Progressing condition and clears UnavailableReplicas
+// so that sFnVerifyResources (chart.Verify / IsDeploymentReady) also passes.
+// When available=false the helper clears the conditions so that sFnVerifyResources sees the
+// deployment as not ready and sFnCheckDeploymentHealth can observe the failure.
+func (h *testHelper) setDeploymentAvailable(available bool) {
+	By(fmt.Sprintf("Setting deployment Available=%v: %s", available, registry.DeploymentName))
+	var deployment appsv1.Deployment
+	Eventually(h.getKubernetesObjectFunc(registry.DeploymentName, &deployment)).
+		WithPolling(time.Second * 2).
+		WithTimeout(time.Second * 30).
+		Should(BeTrue())
+
+	if available {
+		deployment.Status.Conditions = []appsv1.DeploymentCondition{
+			{
+				Type:    appsv1.DeploymentAvailable,
+				Status:  corev1.ConditionTrue,
+				Reason:  resource.MinimumReplicasAvailableReason,
+				Message: "test-message",
+			},
+			{
+				Type:    appsv1.DeploymentProgressing,
+				Status:  corev1.ConditionTrue,
+				Reason:  resource.NewRSAvailableReason,
+				Message: "test-message",
+			},
+		}
+		deployment.Status.ObservedGeneration = deployment.Generation
+		deployment.Status.UnavailableReplicas = 0
+	} else {
+		deployment.Status.Conditions = []appsv1.DeploymentCondition{
+			{
+				Type:    appsv1.DeploymentAvailable,
+				Status:  corev1.ConditionFalse,
+				Reason:  "MinimumReplicasUnavailable",
+				Message: "deployment unavailable",
+			},
+		}
+		deployment.Status.UnavailableReplicas = 1
+	}
+
+	Expect(k8sClient.Status().Update(h.ctx, &deployment)).To(Succeed())
+	By(fmt.Sprintf("Deployment Available set to %v: %s", available, registry.DeploymentName))
+}
+
+// triggerReconcile increments the DockerRegistry CR's generation by toggling a no-op spec field.
+// This is required because NoStatusChangePredicate filters annotation-only updates (they look like
+// status changes to the predicate: same generation, different ResourceVersion). A spec change
+// increments the generation and reliably enqueues a fresh reconcile.
+//
+// Replicas is used rather than Logging.AccessLogEnabled: both produce a spec change that bumps the
+// CR generation, but Replicas toggling between nil and an explicit 1 (the chart default) leaves the
+// Deployment spec unchanged. AccessLogEnabled changes the rollme pod annotation, which modifies the
+// Deployment spec and increments its Generation, breaking IsDeploymentReady's
+// Generation==ObservedGeneration check in envtest (where kube-controller-manager does not run to
+// update ObservedGeneration automatically).
+func (h *testHelper) triggerReconcile(crName string) {
+	By(fmt.Sprintf("Triggering reconcile for CR: %s", crName))
+	var dockerRegistry v1alpha1.DockerRegistry
+	Eventually(h.getKubernetesObjectFunc(crName, &dockerRegistry)).
+		WithPolling(time.Second * 2).
+		WithTimeout(time.Second * 10).
+		Should(BeTrue())
+
+	// Toggle Replicas between nil (chart default: 1) and explicit 1 to produce a spec change
+	// without altering any chart-rendered resource. The Deployment spec stays identical on both
+	// sides of the toggle so its Generation is not incremented.
+	if dockerRegistry.Spec.Replicas == nil {
+		dockerRegistry.Spec.Replicas = ptr.To(int32(1))
+	} else {
+		dockerRegistry.Spec.Replicas = nil
+	}
+	Expect(k8sClient.Update(h.ctx, &dockerRegistry)).To(Succeed())
+	By(fmt.Sprintf("Reconcile triggered for CR: %s", crName))
+}
+
 func (h *testHelper) createDockerRegistry(crName string, spec v1alpha1.DockerRegistrySpec) {
 	By(fmt.Sprintf("Creating cr: %s", crName))
 	dockerRegistry := v1alpha1.DockerRegistry{
@@ -124,6 +205,21 @@ func (h *testHelper) createNamespace() {
 	}
 	Expect(k8sClient.Create(h.ctx, &namespace)).To(Succeed())
 	By(fmt.Sprintf("Namespace created: %s", h.namespaceName))
+}
+
+// ensureNamespace creates the namespace if it does not already exist.
+// Use this when the namespace may have been created by an earlier test spec
+// (e.g. when two specs share the same namespace for watch-scoping reasons).
+func (h *testHelper) ensureNamespace() {
+	By(fmt.Sprintf("Ensuring namespace exists: %s", h.namespaceName))
+	namespace := corev1.Namespace{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: h.namespaceName,
+		},
+	}
+	err := k8sClient.Create(h.ctx, &namespace)
+	Expect(client.IgnoreAlreadyExists(err)).To(Succeed())
+	By(fmt.Sprintf("Namespace ready: %s", h.namespaceName))
 }
 
 func (h *testHelper) getKubernetesObjectFunc(objectName string, obj client.Object) func() (bool, error) {
