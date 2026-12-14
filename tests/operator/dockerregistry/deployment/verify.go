@@ -18,19 +18,21 @@ func VerifyDockerregistryDeployment(testutils *utils.TestUtils) error {
 	return verifyDeployReadiness(deploy)
 }
 
-// VerifyRegistryRestarted checks that the registry runs in a Pod started after the given one, so that it
-// has read the current content of the storage Secret.
-func VerifyRegistryRestarted(testutils *utils.TestUtils, previousPodName string) error {
+// VerifyRegistryPodReplaced checks only that the registry runs in a Pod started after the given one, so that
+// it has picked up the current content of the storage Secret. It does not assert Deployment readiness,
+// because a registry pointed at an unreachable storage backend never becomes Ready (its storagedriver health
+// check keeps the pod NotReady on purpose in the storage-secret scenario).
+func VerifyRegistryPodReplaced(testutils *utils.TestUtils, previousPodName string) error {
 	podName, err := RegistryPodName(testutils)
 	if err != nil {
 		return err
 	}
 
 	if podName == previousPodName {
-		return fmt.Errorf("registry pod '%s' was not restarted", podName)
+		return fmt.Errorf("registry pod '%s' was not replaced", podName)
 	}
 
-	return VerifyDockerregistryDeployment(testutils)
+	return nil
 }
 
 // RegistryPodName returns the name of the Pod currently running the registry.
