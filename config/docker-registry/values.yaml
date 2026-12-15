@@ -8,11 +8,11 @@ containerRegistry:
 images:
   registry:
     name: "registry"
-    version: "3.1.1"
+    version: "3.1.4"
     directory: "prod/external/library"
   registry_init:
     name: "registry-init"
-    version: "v20240506-57d31b1d"
+    version: "v20261215-c25e1be7"
     directory: "prod"
 dockerregistryPriorityClassValue: 2000000
 dockerregistryPriorityClassName: "dockerregistry-priority"
