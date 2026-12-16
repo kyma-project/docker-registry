@@ -50,7 +50,7 @@ ensure-btp-object-store-backend:
 .PHONY: enable_docker_registry
 enable_docker_registry:
 	@echo "Waiting for kyma gateway"
-	@while ! kubectl get gateway kyma-gateway -n kyma-system; do echo "Waiting for kyma-gateway..."; sleep 1; done
+	@while ! kubectl get gateways.networking.istio.io kyma-gateway -n kyma-system; do echo "Waiting for kyma-gateway..."; sleep 1; done
 	@echo "Enabling docker registry"
 	@kubectl apply -f ${OPERATOR_MANIFEST}
 	@while ! kubectl get crd dockerregistries.operator.kyma-project.io; do echo "Waiting for docker-registry CRD..."; sleep 1; done
