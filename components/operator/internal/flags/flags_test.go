@@ -8,6 +8,82 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func Test_flagsBuilder_strvalsInjection(t *testing.T) {
+	t.Run("comma in host value does not inject extra assignments", func(t *testing.T) {
+		// A naive key=value build would let the comma start a second
+		// assignment (virtualService.enabled=true was already set, but an
+		// attacker could flip arbitrary values, e.g. image or privileged).
+		payload := "evil.example.com,image=attacker/malicious,securityContext.privileged=true"
+
+		flags, err := NewBuilder().
+			WithVirtualService(payload, "kyma-system/kyma-gateway").
+			Build()
+		require.NoError(t, err)
+
+		vs, ok := flags["virtualService"].(map[string]interface{})
+		require.True(t, ok)
+		// the whole payload is kept as a single literal host value
+		require.Equal(t, payload, vs["host"])
+		require.Equal(t, "kyma-system/kyma-gateway", vs["gateway"])
+		// no injected keys leaked anywhere
+		require.NotContains(t, flags, "image")
+		require.NotContains(t, flags, "securityContext")
+		require.NotContains(t, vs, "image")
+	})
+
+	t.Run("strvals metacharacters round-trip as a literal scalar", func(t *testing.T) {
+		for _, payload := range []string{
+			`a,b`,
+			`a=b`,
+			`a.b`,
+			`a[0]`,
+			`{a}`,
+			`back\slash`,
+			`host,virtualService.enabled=false`,
+		} {
+			flags, err := NewBuilder().
+				WithS3(&v1alpha1.StorageS3{Bucket: payload, Region: "eu"}, nil).
+				Build()
+			require.NoError(t, err)
+
+			s3, ok := flags["s3"].(map[string]interface{})
+			require.True(t, ok, "payload %q", payload)
+			require.Equal(t, payload, s3["bucket"], "payload %q must survive as a literal", payload)
+			require.Equal(t, "eu", s3["region"])
+			// the only top-level keys are the storage discriminator and s3 block
+			require.ElementsMatch(t, []string{"storage", "s3"}, keysOf(flags), "payload %q", payload)
+		}
+	})
+
+	t.Run("injection via storage secret value is neutralized", func(t *testing.T) {
+		flags, err := NewBuilder().
+			WithS3(
+				&v1alpha1.StorageS3{Bucket: "bucket", Region: "eu"},
+				&v1alpha1.StorageS3Secrets{
+					AccessKey: "key,secrets.s3.secretKey=leaked",
+					SecretKey: "secret",
+				},
+			).
+			Build()
+		require.NoError(t, err)
+
+		secrets, ok := flags["secrets"].(map[string]interface{})
+		require.True(t, ok)
+		s3Secrets, ok := secrets["s3"].(map[string]interface{})
+		require.True(t, ok)
+		require.Equal(t, "key,secrets.s3.secretKey=leaked", s3Secrets["accessKey"])
+		require.Equal(t, "secret", s3Secrets["secretKey"])
+	})
+}
+
+func keysOf(m map[string]interface{}) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	return keys
+}
+
 func Test_flagsBuilder_Build(t *testing.T) {
 	t.Run("build empty flags", func(t *testing.T) {
 		flags, err := NewBuilder().Build()

@@ -71,10 +71,14 @@ type ExternalAccess struct {
 
 	// Gateway defines gateway name (in format: <namespace>/<name>)
 	// default: kyma-system/kyma-gateway
+	// +kubebuilder:validation:MaxLength=256
+	// +kubebuilder:validation:Pattern=`^[a-z0-9]([-a-z0-9]*[a-z0-9])?/[a-z0-9]([-a-z0-9]*[a-z0-9])?$`
 	Gateway *string `json:"gateway,omitempty"`
 
 	// Host defines address under which registry will be exposed
 	// should fit to at least one server defined in the gateway
+	// +kubebuilder:validation:MaxLength=253
+	// +kubebuilder:validation:Pattern=`^[a-zA-Z0-9]([-a-zA-Z0-9]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([-a-zA-Z0-9]*[a-zA-Z0-9])?)*$`
 	Host *string `json:"host,omitempty"`
 }
 
@@ -148,6 +152,9 @@ type StorageBTPObjectStore struct {
 }
 
 type StoragePVC struct {
+	// Name is the name of an existing PersistentVolumeClaim used for registry storage.
+	// +kubebuilder:validation:MaxLength=253
+	// +kubebuilder:validation:Pattern=`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`
 	Name string `json:"name"`
 }
 
