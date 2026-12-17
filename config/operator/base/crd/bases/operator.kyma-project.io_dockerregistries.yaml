@@ -71,7 +71,11 @@ spec:
                   host:
                     description: |-
                       Host defines address under which registry will be exposed
-                      should fit to at least one server defined in the gateway
+                      should fit to at least one server defined in the gateway.
+                      Must be a valid DNS hostname (optionally a wildcard such as *.example.com);
+                      template syntax and other metacharacters are rejected.
+                    maxLength: 253
+                    pattern: ^(\*\.)?([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)*[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$
                     type: string
                 type: object
               logging:

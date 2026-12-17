@@ -2,7 +2,9 @@
 {{- $username := include "tplValue" ( dict "value" .Values.dockerRegistry.username "context" . ) -}}
 {{- $password := include "tplValue" ( dict "value" .Values.dockerRegistry.password "context" . ) -}}
 {{- $encodedUsernamePassword := printf "%s:%s" $username $password | b64enc }}
-{{- $host := include "tplValue" ( dict "value" .Values.virtualService.host "context" . ) -}}
+{{- /* virtualService.host is user-controlled (DockerRegistry spec.externalAccess.host); render it as a
+       plain string, never through the tpl-based tplValue helper, to avoid server-side template injection. */ -}}
+{{- $host := .Values.virtualService.host -}}
 
 apiVersion: networking.istio.io/v1beta1
 kind: VirtualService

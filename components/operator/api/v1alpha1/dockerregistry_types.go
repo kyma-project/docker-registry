@@ -74,7 +74,11 @@ type ExternalAccess struct {
 	Gateway *string `json:"gateway,omitempty"`
 
 	// Host defines address under which registry will be exposed
-	// should fit to at least one server defined in the gateway
+	// should fit to at least one server defined in the gateway.
+	// Must be a valid DNS hostname (optionally a wildcard such as *.example.com);
+	// template syntax and other metacharacters are rejected.
+	// +kubebuilder:validation:MaxLength=253
+	// +kubebuilder:validation:Pattern=`^(\*\.)?([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)*[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$`
 	Host *string `json:"host,omitempty"`
 }
 
