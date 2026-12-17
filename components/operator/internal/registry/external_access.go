@@ -80,6 +80,14 @@ func resolveAccessWithCustomGateway(ctx context.Context, client client.Client, g
 		return nil, errors.Errorf("gateway '%s' is in wrong format", *gateway)
 	}
 
+	// Only the default Kyma gateway may be bound. A namespaced DockerRegistry CR
+	// must not be able to attach its VirtualService to an arbitrary cross-namespace
+	// Gateway (would allow hijacking another tenant's or the system's gateway/host).
+	defaultGateway := fmt.Sprintf("%s/%s", istio.GatewayNamespace, istio.GatewayName)
+	if *gateway != defaultGateway {
+		return nil, errors.Errorf("gateway '%s' is not allowed; only the default gateway '%s' may be used", *gateway, defaultGateway)
+	}
+
 	isavailable := istio.IsGatewayAvailable(ctx, client, namespacedName[0], namespacedName[1])
 	if !isavailable {
 		return nil, errors.Errorf("gateway '%s' not found", *gateway)

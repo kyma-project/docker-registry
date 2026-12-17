@@ -75,7 +75,7 @@ func TestExternalAccessResolver_Do(t *testing.T) {
 		}, got)
 	})
 
-	t.Run("return resolved access based on custom gateway and host", func(t *testing.T) {
+	t.Run("reject custom gateway that is not the default kyma gateway", func(t *testing.T) {
 		client := fake.NewClientBuilder().WithScheme(testScheme).WithObjects(&v1beta1.Gateway{
 			ObjectMeta: metav1.ObjectMeta{
 				Name:      "custom-gateway",
@@ -96,10 +96,35 @@ func TestExternalAccessResolver_Do(t *testing.T) {
 			Gateway: ptr.To("kyma-system/custom-gateway"),
 			Host:    ptr.To("registry.cluster.custom"),
 		})
+		require.ErrorContains(t, err, "gateway 'kyma-system/custom-gateway' is not allowed")
+		require.Nil(t, got)
+	})
+
+	t.Run("accept explicit default kyma gateway with custom host", func(t *testing.T) {
+		client := fake.NewClientBuilder().WithScheme(testScheme).WithObjects(&v1beta1.Gateway{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      "kyma-gateway",
+				Namespace: "kyma-system",
+			},
+			Spec: networkingv1beta1.Gateway{
+				Servers: []*networkingv1beta1.Server{
+					{
+						Hosts: []string{"*.cluster.local"},
+					},
+				},
+			},
+		}).Build()
+
+		ear := &externalAccessResolver{}
+
+		got, err := ear.Do(context.Background(), client, v1alpha1.ExternalAccess{
+			Gateway: ptr.To("kyma-system/kyma-gateway"),
+			Host:    ptr.To("registry.cluster.local"),
+		})
 		require.NoError(t, err)
 		require.Equal(t, &ResolvedAccess{
-			Gateway: "kyma-system/custom-gateway",
-			Host:    "registry.cluster.custom",
+			Gateway: "kyma-system/kyma-gateway",
+			Host:    "registry.cluster.local",
 		}, got)
 	})
 
@@ -144,10 +169,10 @@ func TestExternalAccessResolver_Do(t *testing.T) {
 		ear := &externalAccessResolver{}
 
 		got, err := ear.Do(context.Background(), client, v1alpha1.ExternalAccess{
-			Gateway: ptr.To("default/gateway"),
+			Gateway: ptr.To("kyma-system/kyma-gateway"),
 			Host:    ptr.To("test-resolved-address"),
 		})
-		require.ErrorContains(t, err, "gateway 'default/gateway' not found")
+		require.ErrorContains(t, err, "gateway 'kyma-system/kyma-gateway' not found")
 		require.Nil(t, got)
 	})
 
