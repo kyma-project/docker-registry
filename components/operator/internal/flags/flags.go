@@ -26,19 +26,45 @@ func NewBuilder() *Builder {
 	}
 }
 
+// strvalsEscaper backslash-escapes every character that Helm's strvals parser
+// treats as syntax. chart.FlagsBuilder.Build formats each flag as "key=value"
+// and feeds it to strvals.ParseInto, so an unescaped value containing these
+// characters would be parsed as additional value assignments (values injection).
+// The backslash itself must be escaped first so pre-existing backslashes are not
+// consumed as escapes. Escaping a non-syntactic rune is a no-op for strvals,
+// so this is safe to apply to any value.
+var strvalsEscaper = strings.NewReplacer(
+	`\`, `\\`,
+	`,`, `\,`,
+	`=`, `\=`,
+	`.`, `\.`,
+	`[`, `\[`,
+	`]`, `\]`,
+	`{`, `\{`,
+	`}`, `\}`,
+)
+
+// withString sets a flag whose VALUE is an untrusted string (sourced from the
+// DockerRegistry CR spec or a referenced Secret), escaping it so it is always
+// parsed as a single literal scalar and cannot inject extra value assignments.
+// Keys are operator-controlled constants and are passed through unchanged.
+func (fb *Builder) withString(key, value string) {
+	_ = fb.With(key, strvalsEscaper.Replace(value))
+}
+
 func (fb *Builder) WithFullname(fullname string) *Builder {
 	_ = fb.With("FullnameOverride", fullname)
 	return fb
 }
 
 func (fb *Builder) WithRegistryCredentials(username, password string) *Builder {
-	_ = fb.With("dockerRegistry.username", username)
-	_ = fb.With("dockerRegistry.password", password)
+	fb.withString("dockerRegistry.username", username)
+	fb.withString("dockerRegistry.password", password)
 	return fb
 }
 
 func (fb *Builder) WithRegistryHttpSecret(httpSecret string) *Builder {
-	_ = fb.With("registryHTTPSecret", httpSecret)
+	fb.withString("registryHTTPSecret", httpSecret)
 	return fb
 }
 
@@ -50,8 +76,8 @@ func (fb *Builder) WithServicePort(servicePort int64) *Builder {
 
 func (fb *Builder) WithVirtualService(host, gateway string) *Builder {
 	_ = fb.With("virtualService.enabled", true)
-	_ = fb.With("virtualService.host", host)
-	_ = fb.With("virtualService.gateway", gateway)
+	fb.withString("virtualService.host", host)
+	fb.withString("virtualService.gateway", gateway)
 	return fb
 }
 
@@ -67,27 +93,27 @@ func (fb *Builder) WithPVCDisabled() *Builder {
 
 func (fb *Builder) WithAzure(secret *v1alpha1.StorageAzureSecrets) *Builder {
 	_ = fb.With("storage", "azure")
-	_ = fb.With("secrets.azure.accountName", secret.AccountName)
-	_ = fb.With("secrets.azure.accountKey", secret.AccountKey)
-	_ = fb.With("secrets.azure.container", secret.Container)
+	fb.withString("secrets.azure.accountName", secret.AccountName)
+	fb.withString("secrets.azure.accountKey", secret.AccountKey)
+	fb.withString("secrets.azure.container", secret.Container)
 	// restart the registry deployment to pick up rotated credentials
 	return fb.withCredentialsRollme("secrets.azure", secret.AccountName, secret.AccountKey, secret.Container)
 }
 
 func (fb *Builder) WithS3(config *v1alpha1.StorageS3, secret *v1alpha1.StorageS3Secrets) *Builder {
 	_ = fb.With("storage", "s3")
-	_ = fb.With("s3.bucket", config.Bucket)
-	_ = fb.With("s3.region", config.Region)
+	fb.withString("s3.bucket", config.Bucket)
+	fb.withString("s3.region", config.Region)
 	_ = fb.With("s3.encrypt", config.Encrypt)
 	_ = fb.With("s3.secure", config.Secure)
 
 	if config.RegionEndpoint != "" {
-		_ = fb.With("s3.regionEndpoint", config.RegionEndpoint)
+		fb.withString("s3.regionEndpoint", config.RegionEndpoint)
 	}
 
 	if secret != nil {
-		_ = fb.With("secrets.s3.accessKey", secret.AccessKey)
-		_ = fb.With("secrets.s3.secretKey", secret.SecretKey)
+		fb.withString("secrets.s3.accessKey", secret.AccessKey)
+		fb.withString("secrets.s3.secretKey", secret.SecretKey)
 		// restart the registry deployment to pick up rotated credentials
 		fb = fb.withCredentialsRollme("secrets.s3", secret.AccessKey, secret.SecretKey)
 	}
@@ -110,16 +136,16 @@ func (fb *Builder) WithFilesystem() *Builder {
 
 func (fb *Builder) WithPVC(config *v1alpha1.StoragePVC) *Builder {
 	_ = fb.With("persistence.enabled", true)
-	_ = fb.With("persistence.existingClaim", config.Name)
+	fb.withString("persistence.existingClaim", config.Name)
 	return fb
 }
 
 func (fb *Builder) WithGCS(config *v1alpha1.StorageGCS, secret *v1alpha1.StorageGCSSecrets) *Builder {
 	_ = fb.With("storage", "gcs")
-	_ = fb.With("gcs.bucket", config.Bucket)
+	fb.withString("gcs.bucket", config.Bucket)
 
 	if config.Rootdirectory != "" {
-		_ = fb.With("gcs.rootdirectory", config.Rootdirectory)
+		fb.withString("gcs.rootdirectory", config.Rootdirectory)
 	}
 
 	if config.Chunksize != 0 {
@@ -127,7 +153,7 @@ func (fb *Builder) WithGCS(config *v1alpha1.StorageGCS, secret *v1alpha1.Storage
 	}
 
 	if secret != nil {
-		_ = fb.With("secrets.gcs.accountkey", secret.AccountKey)
+		fb.withString("secrets.gcs.accountkey", secret.AccountKey)
 		// restart the registry deployment to pick up rotated credentials
 		fb = fb.withCredentialsRollme("secrets.gcs", secret.AccountKey)
 	}

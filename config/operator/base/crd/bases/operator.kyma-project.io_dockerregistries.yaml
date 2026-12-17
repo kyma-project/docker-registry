@@ -67,11 +67,15 @@ spec:
                     description: |-
                       Gateway defines gateway name (in format: <namespace>/<name>)
                       default: kyma-system/kyma-gateway
+                    maxLength: 256
+                    pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?/[a-z0-9]([-a-z0-9]*[a-z0-9])?$
                     type: string
                   host:
                     description: |-
                       Host defines address under which registry will be exposed
                       should fit to at least one server defined in the gateway
+                    maxLength: 253
+                    pattern: ^[a-zA-Z0-9]([-a-zA-Z0-9]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([-a-zA-Z0-9]*[a-zA-Z0-9])?)*$
                     type: string
                 type: object
               logging:
@@ -216,6 +220,10 @@ spec:
                   pvc:
                     properties:
                       name:
+                        description: Name is the name of an existing PersistentVolumeClaim
+                          used for registry storage.
+                        maxLength: 253
+                        pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
                         type: string
                     required:
                     - name
