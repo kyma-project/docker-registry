@@ -1,6 +1,15 @@
 package controllers
 
-// TODO: dockerregistry-manager doesn't need almost half of these rbscs. It uses them only to create another rbacs ( is there any onther option? - investigate )
+// The operator installs the docker-registry Helm chart, which ships only core
+// workload objects (Deployment, Service, Secret, ConfigMap, PVC, PDB,
+// PriorityClass, NetworkPolicy, Istio VirtualService). It creates no
+// ClusterRoles/RoleBindings, CRDs, or webhook configurations, and the operator
+// code constructs no RBAC objects at runtime — so the rbac.authorization.k8s.io
+// and admissionregistration grants were removed, and customresourcedefinitions
+// is narrowed to get;delete (used only by gitrepository.Cleanup to delete the
+// legacy gitrepositories CRD). The remaining cluster-wide core grants (secrets,
+// namespaces, serviceaccounts) are required by the cross-namespace credential
+// propagation controllers.
 
 //+kubebuilder:rbac:groups="",resources=events,verbs=get;list;watch;create;patch
 //+kubebuilder:rbac:groups="",resources=namespaces,verbs=get;list;watch;create;update;patch;delete;deletecollection
@@ -23,16 +32,11 @@ package controllers
 
 //+kubebuilder:rbac:groups=policy,resources=podsecuritypolicies,verbs=use
 
-//+kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=clusterroles;clusterrolebindings,verbs=get;list;watch;create;update;patch;delete;deletecollection
-//+kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=rolebindings;roles,verbs=get;list;watch;create;update;patch;delete;deletecollection
-
 //+kubebuilder:rbac:groups=operator.kyma-project.io,resources=dockerregistries,verbs=get;list;watch;create;update;patch;delete;deletecollection
 //+kubebuilder:rbac:groups=operator.kyma-project.io,resources=dockerregistries/status,verbs=get;list;watch;create;update;patch;delete;deletecollection
 //+kubebuilder:rbac:groups=operator.kyma-project.io,resources=dockerregistries/finalizers,verbs=get;list;watch;create;update;patch;delete;deletecollection
 
-//+kubebuilder:rbac:groups=admissionregistration.k8s.io,resources=validatingwebhookconfigurations;mutatingwebhookconfigurations,verbs=get;list;watch;create;update;patch;delete;deletecollection
-
-//+kubebuilder:rbac:groups=apiextensions.k8s.io,resources=customresourcedefinitions,verbs=get;list;watch;create;update;patch;delete;deletecollection
+//+kubebuilder:rbac:groups=apiextensions.k8s.io,resources=customresourcedefinitions,verbs=get;delete
 
 //+kubebuilder:rbac:groups=coordination.k8s.io,resources=leases,verbs=get;list;watch;create;update;patch;delete;deletecollection
 //+kubebuilder:rbac:groups=scheduling.k8s.io,resources=priorityclasses,verbs=get;list;watch;create;update;patch;delete;deletecollection
