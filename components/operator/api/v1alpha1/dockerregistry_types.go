@@ -44,6 +44,7 @@ type DockerRegistrySpec struct {
 	// When not set, defaults to 1. Increase for high-concurrency environments
 	// where multiple clients push images simultaneously.
 	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=100
 	Replicas *int32 `json:"replicas,omitempty"`
 }
 
@@ -101,15 +102,36 @@ type StorageGCSSecrets struct {
 }
 
 type StorageGCS struct {
-	Bucket        string `json:"bucket"`
-	SecretName    string `json:"secretName,omitempty"`
+	// Bucket is the name of the GCS bucket.
+	// +kubebuilder:validation:MaxLength=222
+	// +kubebuilder:validation:Pattern=`^[a-zA-Z0-9][a-zA-Z0-9._-]*$`
+	Bucket     string `json:"bucket"`
+	SecretName string `json:"secretName,omitempty"`
+	// Rootdirectory is the path prefix under which images are stored.
+	// +kubebuilder:validation:MaxLength=1024
+	// +kubebuilder:validation:Pattern=`^[^\x00-\x1f]*$`
 	Rootdirectory string `json:"rootdirectory,omitempty"`
 	Chunksize     int    `json:"chunksize,omitempty"`
 }
 
 type StorageS3 struct {
-	Bucket         string `json:"bucket"`
-	Region         string `json:"region"`
+	// Bucket is the name of the S3 bucket.
+	// +kubebuilder:validation:MaxLength=63
+	// +kubebuilder:validation:Pattern=`^[a-z0-9][a-z0-9.-]*[a-z0-9]$`
+	Bucket string `json:"bucket"`
+	// Region is the AWS region of the bucket, for example eu-central-1.
+	// +kubebuilder:validation:MaxLength=64
+	// +kubebuilder:validation:Pattern=`^[a-z0-9-]+$`
+	Region string `json:"region"`
+	// RegionEndpoint is an optional custom S3 endpoint, given as a host
+	// with an optional port (for example s3.us-east-1.amazonaws.com or
+	// minio.example.com:9000). The host may be a DNS name, an IPv4 address,
+	// or a bracketed IPv6 literal (for example [::1]:9000). HTTP vs HTTPS is
+	// controlled by the separate secure field, so a scheme is not part of
+	// this value. An optional http:// or https:// prefix is tolerated for
+	// backward compatibility.
+	// +kubebuilder:validation:MaxLength=255
+	// +kubebuilder:validation:Pattern=`^(https?://)?([a-zA-Z0-9.-]+|\[[0-9a-fA-F:]+\])(:[0-9]+)?$`
 	RegionEndpoint string `json:"regionEndpoint,omitempty"`
 	Encrypt        bool   `json:"encrypt,omitempty"`
 	Secure         bool   `json:"secure,omitempty"`

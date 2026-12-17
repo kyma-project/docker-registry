@@ -109,6 +109,7 @@ spec:
                   When not set, defaults to 1. Increase for high-concurrency environments
                   where multiple clients push images simultaneously.
                 format: int32
+                maximum: 100
                 minimum: 1
                 type: integer
               resources:
@@ -195,10 +196,17 @@ spec:
                   gcs:
                     properties:
                       bucket:
+                        description: Bucket is the name of the GCS bucket.
+                        maxLength: 222
+                        pattern: ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
                         type: string
                       chunksize:
                         type: integer
                       rootdirectory:
+                        description: Rootdirectory is the path prefix under which
+                          images are stored.
+                        maxLength: 1024
+                        pattern: ^[^\x00-\x1f]*$
                         type: string
                       secretName:
                         type: string
@@ -215,12 +223,29 @@ spec:
                   s3:
                     properties:
                       bucket:
+                        description: Bucket is the name of the S3 bucket.
+                        maxLength: 63
+                        pattern: ^[a-z0-9][a-z0-9.-]*[a-z0-9]$
                         type: string
                       encrypt:
                         type: boolean
                       region:
+                        description: Region is the AWS region of the bucket, for example
+                          eu-central-1.
+                        maxLength: 64
+                        pattern: ^[a-z0-9-]+$
                         type: string
                       regionEndpoint:
+                        description: |-
+                          RegionEndpoint is an optional custom S3 endpoint, given as a host
+                          with an optional port (for example s3.us-east-1.amazonaws.com or
+                          minio.example.com:9000). The host may be a DNS name, an IPv4 address,
+                          or a bracketed IPv6 literal (for example [::1]:9000). HTTP vs HTTPS is
+                          controlled by the separate secure field, so a scheme is not part of
+                          this value. An optional http:// or https:// prefix is tolerated for
+                          backward compatibility.
+                        maxLength: 255
+                        pattern: ^(https?://)?([a-zA-Z0-9.-]+|\[[0-9a-fA-F:]+\])(:[0-9]+)?$
                         type: string
                       secretName:
                         type: string
