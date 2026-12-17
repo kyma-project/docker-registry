@@ -73,8 +73,8 @@ For details, see the [Docker Registry specification file](https://github.com/kym
 |-----------------------------------------|---------|----------------------------------------------------------------------------------------------------------------------------|
 | **externalAccess**                      | object  | Contains configuration of the registry external access through the Istio Gateway.                                          |
 | **externalAccess.enabled**              | string  | Specifies if the registry is exposed.                                                                                      |
-| **externalAccess.gateway**              | string  | Specifies the name of the Istio Gateway CR in the `NAMESPACE/NAME` format. Defaults to `kyma-system/kyma-gateway`.         |
-| **externalAccess.host**                 | string  | Specifies the host on which the registry is exposed. It must fit into at least one server defined in the Gateway.          |
+| **externalAccess.gateway**              | string  | Specifies the name of the Istio Gateway CR in the `NAMESPACE/NAME` format. Only the default `kyma-system/kyma-gateway` is allowed; any other value is rejected and external access stays disabled. Defaults to `kyma-system/kyma-gateway`. |
+| **externalAccess.host**                 | string  | Specifies the host on which the registry is exposed. It must fit into at least one server defined in the Gateway. Must be a lowercase DNS host name of up to 253 characters.                                                              |
 | **logging**                             | object  | Contains the logging configuration for Docker Registry Pods.                                                               |
 | **logging.level**                       | string  | Specifies the log level. Valid values: `error`, `warn`, `info`, `debug`.                                                   |
 | **logging.format**                      | string  | Specifies the log format. Valid values: `json`, `text`, `console`.                                                         |
