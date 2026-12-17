@@ -2,6 +2,7 @@ package state
 
 import (
 	"context"
+	"errors"
 
 	"github.com/kyma-project/docker-registry/components/operator/api/v1alpha1"
 	"github.com/kyma-project/docker-registry/components/operator/internal/registry"
@@ -32,7 +33,7 @@ func sFnApplyResources(ctx context.Context, r *reconciler, s *systemState) (stat
 		s.instance.UpdateConditionFalse(
 			v1alpha1.ConditionTypeInstalled,
 			v1alpha1.ConditionReasonInstallationErr,
-			err,
+			errors.New("installation failed; see operator logs for details"),
 		)
 		return stopWithEventualError(err)
 	}

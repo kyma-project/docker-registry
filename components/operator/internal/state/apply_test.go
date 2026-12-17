@@ -109,7 +109,7 @@ func Test_buildSFnApplyResources(t *testing.T) {
 			v1alpha1.ConditionTypeInstalled,
 			metav1.ConditionFalse,
 			v1alpha1.ConditionReasonInstallationErr,
-			"could not parse chart manifest: yaml: found character that cannot start any token",
+			"installation failed; see operator logs for details",
 		)
 	})
 }
