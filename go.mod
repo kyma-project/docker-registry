@@ -10,7 +10,7 @@ require (
 	github.com/kyma-project/manager-toolkit/installation/chart v0.261209.143115-e4deab9
 	github.com/kyma-project/manager-toolkit/logging v0.261209.143115-e4deab9
 	github.com/onsi/ginkgo/v2 v2.37.0
-	github.com/onsi/gomega v1.45.0
+	github.com/onsi/gomega v1.47.0
 	github.com/pkg/errors v0.9.1
 	github.com/stretchr/testify v1.12.1
 	github.com/vrischmann/envconfig v1.4.1
